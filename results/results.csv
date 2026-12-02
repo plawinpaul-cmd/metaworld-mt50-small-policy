@@ -1,0 +1,16 @@
+file,track,recipe,training_seed,split,eval_seeds,episodes_per_task,tier_average,easy,medium,hard,very_hard,overall_success
+scripted-expert-test50.json,"scripted expert (privileged state, reference)",scripted expert,,test,1000..1049,50,98.35,99.79,96.36,99.67,97.6,98.8
+scripted-expert-val30.json,"scripted expert (privileged state, reference)",scripted expert,,validation,500000..500029,30,97.93,99.64,96.06,100.0,96.0,98.53
+v6demos-seed1000-test50.json,dataset + disclosed scripted demos,v6 + demos,1000,test,1000..1049,50,96.02,98.36,94.91,98.0,92.8,97.0
+v6demos-seed2000-test50.json,dataset + disclosed scripted demos,v6 + demos,2000,test,1000..1049,50,97.71,98.93,96.36,98.33,97.2,98.12
+v6demos-seed3000-test50.json,dataset + disclosed scripted demos,v6 + demos,3000,test,1000..1049,50,97.5,98.71,95.82,98.67,96.8,97.88
+v8-seed1000-test50.json,dataset only,v8,1000,test,1000..1049,50,92.63,96.43,93.27,94.0,86.8,94.48
+v8-seed1000-val30.json,dataset only,v8,1000,validation,500000..500029,30,91.88,96.43,93.33,91.11,86.67,94.13
+v8-seed2000-test50.json,dataset only,v8,2000,test,1000..1049,50,93.19,96.57,90.73,94.67,90.8,94.48
+v8-seed2000-val30.json,dataset only,v8,2000,validation,500000..500029,30,93.12,95.6,87.88,95.0,94.0,93.67
+v8-seed3000-test50.json,dataset only,v8,3000,test,1000..1049,50,93.29,96.64,92.73,95.0,88.8,94.8
+v8-seed3000-val30.json,dataset only,v8,3000,validation,500000..500029,30,92.25,95.83,92.73,94.44,86.0,94.0
+v8-seed4000-test50.json,dataset only,v8,4000,test,1000..1049,50,93.24,96.36,93.45,94.33,88.8,94.72
+v8-seed4000-val30.json,dataset only,v8,4000,validation,500000..500029,30,91.83,95.48,90.3,92.22,89.33,93.33
+v8-seed5000-test50.json,dataset only,v8,5000,test,1000..1049,50,94.67,96.86,94.91,95.33,91.6,95.72
+v8-seed5000-val30.json,dataset only,v8,5000,validation,500000..500029,30,93.23,96.07,94.85,93.33,88.67,94.73

@@ -1,0 +1,13 @@
+# Versions of every reported run (Python 3.12.3). LeRobot 0.6.1 comes from the MINERVA checkout
+# (pip install -e), see README.md.
+torch==2.11.0
+torchvision==0.26.0
+metaworld==3.0.0
+mujoco==3.3.2
+gymnasium==1.3.0
+numpy==2.2.6
+datasets==4.8.5
+huggingface_hub==1.26.0
+safetensors==0.8.0
+av==15.1.0
+pillow==12.3.0

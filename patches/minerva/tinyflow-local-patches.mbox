@@ -1,0 +1,871 @@
+From 143e904a8834b2f3364c20fa33785a46d73f9184 Mon Sep 17 00:00:00 2001
+From: Paul Plawin <plawinpaul-cmd@users.noreply.github.com>
+Date: Thu, 19 Nov 2026 21:07:06 +0000
+Subject: [PATCH 1/2] tinyflow: optional fovea view, image_obs_steps and
+ state_aux loss (all off by default)
+
+Local patch for the Meta-World MT50 recipe v6 (robotics src docs/V6-FOVEA.md). It touches only
+policies/tinyflow/{configuration,modeling}_tinyflow.py; envs/ and scripts/lerobot_eval.py are untouched.
+
+- fovea: one more view for the shared CNN, a fovea_size native-pixel window of the full-resolution frame
+  centered on the projected end effector (observation.state[:3] through the 3x4 fovea_proj). Training
+  batches carry it precomputed as "observation.fovea"; at evaluation the encoder cuts it from the frame.
+- image_obs_steps: encode the images of only the most recent steps; proprioception keeps n_obs_steps.
+- state_aux_weight / state_aux_dim: a training-only linear head on the conditioning vector, masked L1
+  against privileged relative positions ("state_aux", "state_aux_mask" in the batch).
+
+With the defaults the encoder builds the same modules in the same order and runs the original forward:
+robotics tests/test_v6_units.py::test_tinyflow_default_path_unchanged compares initial weights, a
+training loss and an action with numbers recorded on 64c3cc8 before this change.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+---
+ .../tinyflow/configuration_tinyflow.py        |  31 ++++
+ .../policies/tinyflow/modeling_tinyflow.py    | 136 +++++++++++++++++-
+ 2 files changed, 164 insertions(+), 3 deletions(-)
+
+diff --git a/src/lerobot/policies/tinyflow/configuration_tinyflow.py b/src/lerobot/policies/tinyflow/configuration_tinyflow.py
+index a358384..aa48a87 100644
+--- a/src/lerobot/policies/tinyflow/configuration_tinyflow.py
++++ b/src/lerobot/policies/tinyflow/configuration_tinyflow.py
+@@ -65,6 +65,28 @@ class TinyflowConfig(PreTrainedConfig):
+     image_crop_shape: tuple[int, int] | None = (128, 128)  # Random crop at train / center at eval
+     image_crop_is_random: bool = True
+ 
++    # --- Local patch (robotics/src/docs/V6-FOVEA.md); every field below defaults to off. ---
++    # Fovea view: a `fovea_size` native-pixel window of the full-resolution frame, centered on the
++    # projected end effector (observation.state[:3]), encoded as one more view by the shared CNN.
++    # Training batches carry it precomputed as "observation.fovea" (normalized like the image);
++    # at evaluation the encoder cuts it from the frame itself. Random crop at train / center crop at
++    # eval to `image_crop_shape`, like the other views (no resize).
++    fovea: bool = False
++    fovea_size: int = 144
++    fovea_frame: int = 480  # side of the frame the projection refers to
++    fovea_proj: list[float] | None = None  # 3x4 row-major: [u*w, v*w, w] = P @ [x, y, z, 1]
++    fovea_state_min: list[float] | None = None  # MIN_MAX stats of observation.state[:3], to un-normalize xyz
++    fovea_state_max: list[float] | None = None
++    fovea_pad: list[float] | None = None  # normalized value of a black pixel, per channel
++    # Encode the images of only the most recent `image_obs_steps` observation steps (None = all
++    # n_obs_steps). Proprioception always uses all n_obs_steps.
++    image_obs_steps: int | None = None
++    # Auxiliary training-only objective: a linear head on the conditioning vector regresses
++    # privileged relative positions (batch keys "state_aux" (b, D) and "state_aux_mask" (b, D)),
++    # masked L1. Unused at inference.
++    state_aux_weight: float = 0.0
++    state_aux_dim: int = 9
++
+     # Proprioceptive state encoder
+     state_feature_dim: int = 64
+ 
+@@ -194,6 +216,15 @@ class TinyflowConfig(PreTrainedConfig):
+             raise ValueError("timestep_sampling_strategy must be 'uniform' or 'beta'")
+         if self.num_integration_steps <= 0:
+             raise ValueError("num_integration_steps must be positive")
++        if self.image_obs_steps is not None and not (1 <= self.image_obs_steps <= self.n_obs_steps):
++            raise ValueError("image_obs_steps must be between 1 and n_obs_steps")
++        if self.fovea:
++            for name, n in (("fovea_proj", 12), ("fovea_state_min", 3), ("fovea_state_max", 3), ("fovea_pad", 3)):
++                v = getattr(self, name)
++                if v is None or len(v) != n:
++                    raise ValueError(f"fovea=True needs {name} with {n} numbers")
++            if self.image_crop_shape is None or max(self.image_crop_shape) > self.fovea_size:
++                raise ValueError("fovea needs image_crop_shape no larger than fovea_size")
+ 
+     def get_optimizer_preset(self) -> AdamConfig:
+         return AdamConfig(
+diff --git a/src/lerobot/policies/tinyflow/modeling_tinyflow.py b/src/lerobot/policies/tinyflow/modeling_tinyflow.py
+index 06748e5..7c24245 100644
+--- a/src/lerobot/policies/tinyflow/modeling_tinyflow.py
++++ b/src/lerobot/policies/tinyflow/modeling_tinyflow.py
+@@ -81,6 +81,12 @@ class TinyflowPolicy(PreTrainedPolicy):
+         else:
+             self.progress_head = None
+ 
++        # Local patch: training-only auxiliary regression head (see TinyflowConfig.state_aux_weight).
++        if config.state_aux_weight > 0:
++            self.state_aux_head = nn.Linear(config.cond_dim, config.state_aux_dim)
++        else:
++            self.state_aux_head = None
++
+         # Frozen distillation teacher, kept OUT of the module tree (list wrapper) so it is
+         # excluded from parameters(), the optimizer, and save_pretrained. Loaded lazily on the
+         # first forward() call: the teacher path is a training-machine path that need not exist
+@@ -322,6 +328,15 @@ class TinyflowPolicy(PreTrainedPolicy):
+             log_dict = {"flow_loss": loss.item(), "progress_aux_loss": aux_loss.item()}
+             loss = loss + self.config.progress_aux_weight * aux_loss
+ 
++        if self.state_aux_head is not None and "state_aux" in batch:
++            target = batch["state_aux"].to(cond.dtype)
++            mask = batch["state_aux_mask"].to(cond.dtype)
++            pred = self.state_aux_head(cond)
++            state_aux_loss = ((pred - target).abs() * mask).sum() / mask.sum().clamp_min(1.0)
++            log_dict = dict(log_dict) if log_dict is not None else {"flow_loss": loss.item()}
++            log_dict["state_aux_loss"] = state_aux_loss.item()
++            loss = loss + self.config.state_aux_weight * state_aux_loss
++
+         return loss, log_dict
+ 
+ 
+@@ -452,9 +467,14 @@ class TinyObservationEncoder(nn.Module):
+         super().__init__()
+         self.config = config
+         self.num_cameras = len(config.image_features)
++        # Local patch: with the defaults num_views == num_cameras and image_obs_steps == n_obs_steps,
++        # and forward() runs the original code path.
++        self.fovea = bool(config.fovea)
++        self.num_views = self.num_cameras + (1 if self.fovea else 0)
++        self.image_obs_steps = config.image_obs_steps or config.n_obs_steps
+ 
+         self.task_embedding = nn.Embedding(config.num_tasks, config.task_embed_dim)
+-        self.view_embedding = nn.Embedding(self.num_cameras, config.task_embed_dim)
++        self.view_embedding = nn.Embedding(self.num_views, config.task_embed_dim)
+ 
+         self.vision_encoder = TinyVisionEncoder(config, film_cond_dim=config.task_embed_dim)
+ 
+@@ -466,8 +486,10 @@ class TinyObservationEncoder(nn.Module):
+         )
+ 
+         raw_cond_dim = (
+-            config.vision_feature_dim * self.num_cameras + config.state_feature_dim
+-        ) * config.n_obs_steps + config.task_embed_dim
++            config.vision_feature_dim * self.num_views * self.image_obs_steps
++            + config.state_feature_dim * config.n_obs_steps
++            + config.task_embed_dim
++        )
+         self.cond_proj = nn.Sequential(
+             nn.Linear(raw_cond_dim, config.cond_dim),
+             nn.SiLU(),
+@@ -476,6 +498,22 @@ class TinyObservationEncoder(nn.Module):
+ 
+         self._setup_image_preprocessing(config)
+ 
++        if self.fovea:
++            # Built from the config (the source of truth, serialized with the checkpoint), so they are
++            # not part of the state dict.
++            self.register_buffer(
++                "fovea_proj", torch.tensor(config.fovea_proj, dtype=torch.float64).view(3, 4), persistent=False
++            )
++            self.register_buffer(
++                "fovea_state_min", torch.tensor(config.fovea_state_min, dtype=torch.float64), persistent=False
++            )
++            self.register_buffer(
++                "fovea_state_max", torch.tensor(config.fovea_state_max, dtype=torch.float64), persistent=False
++            )
++            self.register_buffer(
++                "fovea_pad", torch.tensor(config.fovea_pad, dtype=torch.float32).view(1, 3, 1, 1), persistent=False
++            )
++
+     def _setup_image_preprocessing(self, config: TinyflowConfig):
+         if config.image_resize_shape is not None:
+             self.resize = torchvision.transforms.Resize(
+@@ -503,7 +541,99 @@ class TinyObservationEncoder(nn.Module):
+             images = self.random_crop(images) if self.training else self.center_crop(images)
+         return images
+ 
++    # Number of fovea windows cut from full frames by any encoder in this process (evaluation path).
++    fovea_cut_calls = 0
++
++    def fovea_centers(self, xyz_norm: Tensor) -> tuple[Tensor, Tensor]:
++        """Normalized end-effector xyz (..., 3) -> integer window centers (cu, cv), each (...)."""
++        lo, hi = self.fovea_state_min, self.fovea_state_max
++        denom = hi - lo
++        denom = torch.where(denom == 0, torch.full_like(denom, 1e-8), denom)  # as the MIN_MAX normalizer does
++        xyz = (xyz_norm.to(torch.float64) + 1.0) / 2.0 * denom + lo
++        ones = torch.ones_like(xyz[..., :1])
++        proj = torch.cat([xyz, ones], dim=-1) @ self.fovea_proj.T
++        cu = torch.floor(proj[..., 0] / proj[..., 2] + 0.5).long()
++        cv = torch.floor(proj[..., 1] / proj[..., 2] + 0.5).long()
++        return cu, cv
++
++    def cut_fovea(self, frames: Tensor, xyz_norm: Tensor) -> Tensor:
++        """Full-resolution normalized frames (m, c, H, W) + normalized xyz (m, 3) -> (m, c, K, K) windows.
++        Rows [cv - K/2, cv + K/2), columns [cu - K/2, cu + K/2); outside the frame = normalized black."""
++        m, c, hh, ww = frames.shape
++        side = self.config.fovea_frame
++        if hh != side or ww != side:
++            raise ValueError(
++                f"The fovea is cut from {side}x{side} frames, got {hh}x{ww}. Training batches must carry "
++                "a precomputed 'observation.fovea' instead."
++            )
++        k = self.config.fovea_size
++        half = k // 2
++        cu, cv = self.fovea_centers(xyz_norm)
++        out = self.fovea_pad.to(frames.dtype).expand(m, c, k, k).clone()
++        for i in range(m):
++            x0, y0 = int(cu[i]) - half, int(cv[i]) - half
++            sx0, sy0, sx1, sy1 = max(x0, 0), max(y0, 0), min(x0 + k, ww), min(y0 + k, hh)
++            if sx1 > sx0 and sy1 > sy0:
++                out[i, :, sy0 - y0 : sy1 - y0, sx0 - x0 : sx1 - x0] = frames[i, :, sy0:sy1, sx0:sx1]
++        TinyObservationEncoder.fovea_cut_calls += m
++        return out
++
++    def _crop_view(self, images: Tensor) -> Tensor:
++        """Crop without resizing (the fovea is already at its working resolution)."""
++        if self.center_crop is None:
++            return images
++        return self.random_crop(images) if self.training else self.center_crop(images)
++
++    def _forward_views(self, batch: dict[str, Tensor], task_index: Tensor) -> Tensor:
++        """Local patch: images of the last `image_obs_steps` steps only, plus the optional fovea view."""
++        state = batch[OBS_STATE]
++        if state.dim() == 2:
++            state = state.unsqueeze(1)
++        batch_size = state.shape[0]
++
++        images = batch[OBS_IMAGES]
++        if images.dim() == 5:  # (b, n, c, h, w) -> add obs-step axis
++            images = images.unsqueeze(1)
++        s_img = self.image_obs_steps
++        images = images[:, -s_img:]  # (b, s_img, n, c, h, w)
++
++        task_emb = self.task_embedding(task_index)  # (b, e)
++
++        views = [self._preprocess_images(images[:, :, n].flatten(0, 1)) for n in range(self.num_cameras)]
++        if self.fovea:
++            fovea = batch.get("observation.fovea")
++            if fovea is None:
++                frames = images[:, :, 0].flatten(0, 1)
++                fovea = self.cut_fovea(frames, state[:, -s_img:, :3].reshape(-1, 3))
++            else:
++                if fovea.dim() == 4:
++                    fovea = fovea.unsqueeze(1)
++                fovea = fovea[:, -s_img:].flatten(0, 1)
++            if fovea.shape[-1] != self.config.fovea_size or fovea.shape[-2] != self.config.fovea_size:
++                raise ValueError(f"fovea windows must be {self.config.fovea_size} px, got {tuple(fovea.shape[-2:])}")
++            views.append(self._crop_view(fovea))
++        images_flat = torch.stack(views, dim=1).flatten(0, 1)  # ((b s_img) n_views) c h w
++
++        view_ids = torch.arange(self.num_views, device=images_flat.device)
++        view_emb = self.view_embedding(view_ids)  # (n, e)
++        film_cond = task_emb[:, None, None, :] + view_emb[None, None, :, :]  # (b, 1, n, e)
++        film_cond = film_cond.expand(batch_size, s_img, self.num_views, -1)
++        film_cond = einops.rearrange(film_cond, "b s n e -> (b s n) e")
++
++        visual_feats = self.vision_encoder(images_flat, film_cond)
++        visual_feats = einops.rearrange(
++            visual_feats, "(b s n) f -> b (s n f)", b=batch_size, s=s_img, n=self.num_views
++        )
++
++        state_feats = self.state_encoder(state).flatten(start_dim=1)
++
++        raw_cond = torch.cat([visual_feats, state_feats, task_emb], dim=-1)
++        return self.cond_proj(raw_cond)
++
+     def forward(self, batch: dict[str, Tensor], task_index: Tensor) -> Tensor:
++        if self.fovea or self.image_obs_steps != self.config.n_obs_steps:
++            return self._forward_views(batch, task_index)
++
+         state = batch[OBS_STATE]
+         if state.dim() == 2:
+             state = state.unsqueeze(1)
+-- 
+2.43.0
+
+
+From e49d7110cbc19c0ca7af0d41d5b4dec2898079f3 Mon Sep 17 00:00:00 2001
+From: Paul Plawin <plawinpaul-cmd@users.noreply.github.com>
+Date: Wed, 25 Nov 2026 17:38:27 +0000
+Subject: [PATCH 2/2] tinyflow: optional pretrained ViT vision backbone and
+ [global(t-1), global(t), fovea(t)] views (all off by default)
+
+Second local patch, for the Meta-World MT50 recipe v7 (robotics src docs/V7-PRETRAINED.md). Like 143e904 it
+touches only policies/tinyflow/{configuration,modeling}_tinyflow.py; envs/ and scripts/lerobot_eval.py are
+untouched.
+
+- vision_backbone ("dinov2_vits14_reg"): every view goes through ONE shared ViT instead of the scratch CNN.
+  Its patch tokens (class and register tokens dropped), as a grid, take the place of the CNN's last feature
+  map: 1x1 conv to cnn_widths[-1] -> FiLM by the task + view embedding (zero-initialised) -> the existing
+  SpatialSoftmax and projection. State encoder, conditioning projection and action trunk are unchanged.
+  ViTBackbone is a plain ViT in timm's parameter layout for the DINOv2-with-registers models; the position
+  embedding is resampled to each input's grid (bicubic, antialias). The policy never downloads or reads
+  published weights: the trainer loads them once into a fresh policy, strictly, and a saved policy carries
+  them in its own state dict.
+- backbone_frozen_blocks (8): patch embedding, position/class/register tokens and blocks 0..k-1 have no
+  gradient, stay in eval mode and run under no_grad. backbone_lr_scale (0.2): get_optim_params returns two
+  groups, the trainable backbone parameters at optimizer_lr * scale; frozen parameters are in neither.
+- Images reach a backbone policy in [0, 1] (VISUAL normalization forced to IDENTITY) and the encoder applies
+  the backbone's mean/std. Under autocast the SpatialSoftmax, the projection, the fusion MLPs and the
+  state_aux loss stay in fp32.
+- fovea_obs_steps: fovea windows for fewer steps than the image (image_obs_steps 2 + fovea_obs_steps 1 =
+  [global(t-1), global(t), fovea(t)]). fovea_crop_shape: the fovea's own crop (needs a backbone).
+  image_crop_per_sample: one random crop offset per sample, shared by the steps of a view.
+- batch["loss_scale"]: per-term weights of a micro-batch, so that micro-batch losses sum to the whole
+  batch's loss (gradient accumulation in the robotics trainer). Absent: unchanged.
+
+With the defaults the encoder builds the same modules in the same order and runs the earlier forward paths:
+robotics tests/test_v6_units.py::test_tinyflow_default_path_unchanged (numbers of 64c3cc8) and
+tests/test_v7_units.py::test_v6d_policy_unchanged_by_the_backbone_patch (numbers of 143e904) compare initial
+weights, losses and actions. config/tinyflow-mps.patch of the robotics repo still applies (tested there).
+ViTBackbone against timm 1.0.31's VisionTransformer (reg_tokens, no_embed_class, dynamic_img_size) on random
+weights, at 518, 196, 140 and 70 px from a 37x37 position grid: bit-identical (one-off check, 2026-11-25).
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+---
+ .../tinyflow/configuration_tinyflow.py        |  82 +++-
+ .../policies/tinyflow/modeling_tinyflow.py    | 364 +++++++++++++++++-
+ 2 files changed, 441 insertions(+), 5 deletions(-)
+
+diff --git a/src/lerobot/policies/tinyflow/configuration_tinyflow.py b/src/lerobot/policies/tinyflow/configuration_tinyflow.py
+index aa48a87..5231ed3 100644
+--- a/src/lerobot/policies/tinyflow/configuration_tinyflow.py
++++ b/src/lerobot/policies/tinyflow/configuration_tinyflow.py
+@@ -21,6 +21,25 @@ from lerobot.optim import AdamConfig
+ from lerobot.optim.schedulers import CosineAnnealingWithWarmupSchedulerConfig
+ 
+ 
++# Local patch 2 (robotics/src/docs/V7-PRETRAINED.md): ViT vision backbones `vision_backbone` can name.
++# The module is built from these numbers alone (modeling_tinyflow.ViTBackbone, timm's state-dict layout);
++# nothing here downloads or reads weights.
++VISION_BACKBONES: dict[str, dict] = {
++    # DINOv2 ViT-S/14 with 4 register tokens (Meta, Apache-2.0), 22,057,344 parameters. Published weights in
++    # this layout: hub repo timm/vit_small_patch14_reg4_dinov2.lvd142m (pos_embed is a 37x37 grid without a
++    # class slot).
++    "dinov2_vits14_reg": {
++        "patch": 14, "dim": 384, "depth": 12, "heads": 6, "mlp_ratio": 4, "reg_tokens": 4, "pos_grid": 37,
++        "ls_init": 1e-5, "mean": (0.485, 0.456, 0.406), "std": (0.229, 0.224, 0.225),
++    },
++    # Unit tests only: the same architecture at toy size, randomly initialised. It has no published weights.
++    "vit_tiny_test": {
++        "patch": 14, "dim": 32, "depth": 4, "heads": 2, "mlp_ratio": 2, "reg_tokens": 2, "pos_grid": 5,
++        "ls_init": 1.0, "mean": (0.485, 0.456, 0.406), "std": (0.229, 0.224, 0.225),
++    },
++}
++
++
+ @PreTrainedConfig.register_subclass("tinyflow")
+ @dataclass
+ class TinyflowConfig(PreTrainedConfig):
+@@ -87,6 +106,35 @@ class TinyflowConfig(PreTrainedConfig):
+     state_aux_weight: float = 0.0
+     state_aux_dim: int = 9
+ 
++    # --- Local patch 2 (robotics/src/docs/V7-PRETRAINED.md); every field below defaults to off. ---
++    # Pretrained ViT vision backbone instead of the scratch CNN (a key of VISION_BACKBONES). Every view goes
++    # through ONE shared ViT; its patch tokens (class and register tokens dropped), as a grid, take the place
++    # of the CNN's last feature map: 1x1 conv to cnn_widths[-1] -> FiLM by the task + view embedding
++    # (zero-initialised: step 0 is no FiLM) -> the SpatialSoftmax -> the projection. State encoder,
++    # conditioning projection and action trunk are the unpatched ones.
++    # Images then reach the policy in [0, 1]: __post_init__ sets VISUAL normalization to IDENTITY and the
++    # encoder applies the backbone's own mean/std after cropping. Crop sides must be multiples of the patch.
++    # The policy never downloads or reads published weights by itself: the trainer loads them once into a
++    # fresh policy (BackboneVisionEncoder.load_pretrained_backbone), and a saved policy carries them in its
++    # own state dict, so evaluation needs nothing but the checkpoint.
++    vision_backbone: str | None = None
++    # Blocks 0 .. k-1 are frozen together with the patch embedding and the position/class/register tokens:
++    # no gradient, eval mode, run under no_grad. The remaining blocks and the final norm train. 0 = train all.
++    backbone_frozen_blocks: int = 8
++    # Learning rate of the trainable backbone parameters = optimizer_lr * this (get_optim_params returns two
++    # parameter groups; the frozen parameters are in neither).
++    backbone_lr_scale: float = 0.2
++    # Crop of the fovea view when it differs from image_crop_shape (None = image_crop_shape). Needs a
++    # backbone: the scratch CNN's SpatialSoftmax has one grid size.
++    fovea_crop_shape: tuple[int, int] | None = None
++    # Fovea windows for only the most recent `fovea_obs_steps` of the image steps (None = image_obs_steps).
++    # image_obs_steps=2 with fovea_obs_steps=1 gives the views [global(t-1), global(t), fovea(t)].
++    fovea_obs_steps: int | None = None
++    # Training crops: one random offset per SAMPLE, shared by all steps of a view (the two global frames of a
++    # sample keep their relative motion) and drawn independently per view. False = torchvision's RandomCrop on
++    # the batch tensor: one offset for the whole batch.
++    image_crop_per_sample: bool = False
++
+     # Proprioceptive state encoder
+     state_feature_dim: int = 64
+ 
+@@ -189,6 +237,10 @@ class TinyflowConfig(PreTrainedConfig):
+         if self.drop_n_last_frames is None:
+             self.drop_n_last_frames = self.horizon - self.n_action_steps - self.n_obs_steps + 1
+ 
++        if self.vision_backbone is not None:
++            # Local patch 2: the backbone normalizes [0, 1] images with its own mean/std.
++            self.normalization_mapping = {**self.normalization_mapping, "VISUAL": NormalizationMode.IDENTITY}
++
+         self._validate()
+ 
+     def _validate(self):
+@@ -223,8 +275,36 @@ class TinyflowConfig(PreTrainedConfig):
+                 v = getattr(self, name)
+                 if v is None or len(v) != n:
+                     raise ValueError(f"fovea=True needs {name} with {n} numbers")
+-            if self.image_crop_shape is None or max(self.image_crop_shape) > self.fovea_size:
++            # local patch 2: the fovea's own crop when it has one (fovea_crop_shape), else the shared crop
++            fovea_crop = self.fovea_crop_shape or self.image_crop_shape
++            if fovea_crop is None or max(fovea_crop) > self.fovea_size:
+                 raise ValueError("fovea needs image_crop_shape no larger than fovea_size")
++        if self.fovea_obs_steps is not None:
++            if not self.fovea:
++                raise ValueError("fovea_obs_steps needs fovea=True")
++            if not (1 <= self.fovea_obs_steps <= (self.image_obs_steps or self.n_obs_steps)):
++                raise ValueError("fovea_obs_steps must be between 1 and image_obs_steps")
++        if self.fovea_crop_shape is not None:
++            if not self.fovea:
++                raise ValueError("fovea_crop_shape needs fovea=True")
++            if self.vision_backbone is None and tuple(self.fovea_crop_shape) != tuple(self.image_crop_shape):
++                raise ValueError("without a vision_backbone the fovea crop must equal image_crop_shape")
++        if self.vision_backbone is not None:
++            spec = VISION_BACKBONES.get(self.vision_backbone)
++            if spec is None:
++                raise ValueError(
++                    f"vision_backbone must be one of {sorted(VISION_BACKBONES)}, got {self.vision_backbone!r}"
++                )
++            if not (0 <= self.backbone_frozen_blocks <= spec["depth"]):
++                raise ValueError(f"backbone_frozen_blocks must be between 0 and {spec['depth']}")
++            if not self.backbone_lr_scale > 0:
++                raise ValueError("backbone_lr_scale must be positive")
++            if self.image_crop_shape is None:
++                raise ValueError("vision_backbone needs image_crop_shape")
++            shapes = [self.image_crop_shape] + ([self.fovea_crop_shape] if self.fovea_crop_shape else [])
++            for shape in shapes:
++                if any(int(side) % spec["patch"] for side in shape):
++                    raise ValueError(f"crop {tuple(shape)} is not a multiple of the {spec['patch']} px patch")
+ 
+     def get_optimizer_preset(self) -> AdamConfig:
+         return AdamConfig(
+diff --git a/src/lerobot/policies/tinyflow/modeling_tinyflow.py b/src/lerobot/policies/tinyflow/modeling_tinyflow.py
+index 7c24245..f072d7b 100644
+--- a/src/lerobot/policies/tinyflow/modeling_tinyflow.py
++++ b/src/lerobot/policies/tinyflow/modeling_tinyflow.py
+@@ -38,7 +38,7 @@ from lerobot.utils.constants import ACTION, OBS_IMAGES, OBS_STATE
+ from ..act.modeling_act import ACTTemporalEnsembler
+ from ..pretrained import PreTrainedPolicy
+ from ..utils import populate_queues
+-from .configuration_tinyflow import TinyflowConfig
++from .configuration_tinyflow import VISION_BACKBONES, TinyflowConfig
+ 
+ TASK_INDEX = "task_index"
+ 
+@@ -107,7 +107,17 @@ class TinyflowPolicy(PreTrainedPolicy):
+         return self._teacher_box[0]
+ 
+     def get_optim_params(self) -> dict:
+-        return self.parameters()
++        if self.config.vision_backbone is None:
++            return self.parameters()
++        # Local patch 2: two groups, the trainable backbone parameters at optimizer_lr * backbone_lr_scale.
++        # Frozen parameters (requires_grad False) are in neither group.
++        backbone = list(self.observation_encoder.vision_encoder.backbone.parameters())
++        backbone_ids = {id(p) for p in backbone}
++        groups = [{"params": [p for p in self.parameters() if p.requires_grad and id(p) not in backbone_ids]}]
++        tuned = [p for p in backbone if p.requires_grad]
++        if tuned:
++            groups.append({"params": tuned, "lr": self.config.optimizer_lr * self.config.backbone_lr_scale})
++        return groups
+ 
+     def reset(self):
+         """Clear observation and action queues. Should be called on `env.reset()`."""
+@@ -311,6 +321,12 @@ class TinyflowPolicy(PreTrainedPolicy):
+ 
+         loss = self.objective.compute_loss(self.velocity_model, batch, cond, sample_weight=sample_weight)
+         log_dict = None
++        # Local patch 2: batch["loss_scale"] = {"action", "batch", "state_aux"} weights each term of a
++        # micro-batch by its share of the whole batch's normalizer, so the micro-batch losses sum to the
++        # loss of the whole batch (gradient accumulation without changing the objective). Absent: unchanged.
++        loss_scale = batch.get("loss_scale")
++        if loss_scale is not None:
++            loss = loss * loss_scale["action"]
+ 
+         teacher = self._get_teacher()
+         if teacher is not None:
+@@ -319,6 +335,8 @@ class TinyflowPolicy(PreTrainedPolicy):
+                 teacher.to(device)
+             distill_loss = self.objective.distill_loss(self.velocity_model, teacher, batch, cond, task_index)
+             log_dict = {"flow_loss": loss.item(), "distill_loss": distill_loss.item()}
++            if loss_scale is not None:
++                distill_loss = distill_loss * loss_scale["batch"]
+             loss = loss + self.config.distill_weight * distill_loss
+ 
+         if self.progress_head is not None and "timestamp" in batch:
+@@ -326,15 +344,22 @@ class TinyflowPolicy(PreTrainedPolicy):
+             pred = self.progress_head(cond).reshape(-1)
+             aux_loss = F.mse_loss(pred, target)
+             log_dict = {"flow_loss": loss.item(), "progress_aux_loss": aux_loss.item()}
++            if loss_scale is not None:
++                aux_loss = aux_loss * loss_scale["batch"]
+             loss = loss + self.config.progress_aux_weight * aux_loss
+ 
+         if self.state_aux_head is not None and "state_aux" in batch:
+             target = batch["state_aux"].to(cond.dtype)
+             mask = batch["state_aux_mask"].to(cond.dtype)
+             pred = self.state_aux_head(cond)
++            if self.config.vision_backbone is not None:
++                # Local patch 2: under bf16 autocast the head's output is bf16; this loss is summed in fp32.
++                pred, target, mask = pred.float(), batch["state_aux"].float(), batch["state_aux_mask"].float()
+             state_aux_loss = ((pred - target).abs() * mask).sum() / mask.sum().clamp_min(1.0)
+             log_dict = dict(log_dict) if log_dict is not None else {"flow_loss": loss.item()}
+             log_dict["state_aux_loss"] = state_aux_loss.item()
++            if loss_scale is not None:
++                state_aux_loss = state_aux_loss * loss_scale["state_aux"]
+             loss = loss + self.config.state_aux_weight * state_aux_loss
+ 
+         return loss, log_dict
+@@ -460,6 +485,228 @@ class TinyVisionEncoder(nn.Module):
+         return self.out(keypoints.flatten(start_dim=1))
+ 
+ 
++class _ViTAttention(nn.Module):
++    def __init__(self, dim: int, num_heads: int):
++        super().__init__()
++        self.num_heads = num_heads
++        self.qkv = nn.Linear(dim, dim * 3)
++        self.proj = nn.Linear(dim, dim)
++
++    def forward(self, x: Tensor) -> Tensor:
++        b, n, c = x.shape
++        qkv = self.qkv(x).reshape(b, n, 3, self.num_heads, c // self.num_heads).permute(2, 0, 3, 1, 4)
++        q, k, v = qkv.unbind(0)
++        x = F.scaled_dot_product_attention(q, k, v)
++        return self.proj(x.transpose(1, 2).reshape(b, n, c))
++
++
++class _ViTMlp(nn.Module):
++    def __init__(self, dim: int, hidden: int):
++        super().__init__()
++        self.fc1 = nn.Linear(dim, hidden)
++        self.fc2 = nn.Linear(hidden, dim)
++
++    def forward(self, x: Tensor) -> Tensor:
++        return self.fc2(F.gelu(self.fc1(x)))
++
++
++class _LayerScale(nn.Module):
++    def __init__(self, dim: int, init: float):
++        super().__init__()
++        self.gamma = nn.Parameter(init * torch.ones(dim))
++
++    def forward(self, x: Tensor) -> Tensor:
++        return x * self.gamma
++
++
++class _ViTBlock(nn.Module):
++    def __init__(self, dim: int, num_heads: int, mlp_ratio: int, ls_init: float):
++        super().__init__()
++        self.norm1 = nn.LayerNorm(dim, eps=1e-6)
++        self.attn = _ViTAttention(dim, num_heads)
++        self.ls1 = _LayerScale(dim, ls_init)
++        self.norm2 = nn.LayerNorm(dim, eps=1e-6)
++        self.mlp = _ViTMlp(dim, dim * mlp_ratio)
++        self.ls2 = _LayerScale(dim, ls_init)
++
++    def forward(self, x: Tensor) -> Tensor:
++        x = x + self.ls1(self.attn(self.norm1(x)))
++        return x + self.ls2(self.mlp(self.norm2(x)))
++
++
++class _PatchEmbed(nn.Module):
++    def __init__(self, patch: int, dim: int):
++        super().__init__()
++        self.proj = nn.Conv2d(3, dim, kernel_size=patch, stride=patch)
++
++
++class ViTBackbone(nn.Module):
++    """Local patch 2. A plain pre-norm ViT with LayerScale and register tokens, in the parameter layout of
++    timm's VisionTransformer for the DINOv2-with-registers models (reg_tokens, no_embed_class): `cls_token`,
++    `reg_token`, `pos_embed` (the patch grid only, no class slot), `patch_embed.proj`,
++    `blocks.N.{norm1, attn.qkv, attn.proj, ls1.gamma, norm2, mlp.fc1, mlp.fc2, ls2.gamma}`, `norm`.
++    A published checkpoint in that layout loads with strict key and shape matching (load_timm_state_dict).
++
++    Any input whose sides are multiples of the patch size is accepted: the position embedding is resampled
++    to the input's grid with bicubic interpolation and antialiasing (timm's resample_abs_pos_embed, what
++    dynamic_img_size does). forward returns the final-norm patch tokens as a (m, dim, gh, gw) grid.
++
++    Frozen part (frozen_blocks > 0): patch embedding, position/class/register tokens and blocks
++    0 .. frozen_blocks - 1 have requires_grad False, stay in eval mode whatever train() says, and run under
++    no_grad. The remaining blocks and the final norm train.
++    """
++
++    def __init__(self, spec: dict, frozen_blocks: int = 0):
++        super().__init__()
++        dim, self.patch, self.pos_grid = spec["dim"], spec["patch"], spec["pos_grid"]
++        self.num_prefix = 1 + spec["reg_tokens"]
++        self.frozen_blocks = int(frozen_blocks)
++        self.cls_token = nn.Parameter(torch.zeros(1, 1, dim))
++        self.reg_token = nn.Parameter(torch.zeros(1, spec["reg_tokens"], dim))
++        self.pos_embed = nn.Parameter(torch.zeros(1, self.pos_grid * self.pos_grid, dim))
++        self.patch_embed = _PatchEmbed(self.patch, dim)
++        self.blocks = nn.ModuleList(
++            [_ViTBlock(dim, spec["heads"], spec["mlp_ratio"], spec["ls_init"]) for _ in range(spec["depth"])]
++        )
++        self.norm = nn.LayerNorm(dim, eps=1e-6)
++        for prm in (self.cls_token, self.reg_token, self.pos_embed):
++            nn.init.trunc_normal_(prm, std=0.02)
++        for m in self.modules():
++            if isinstance(m, nn.Linear):
++                nn.init.trunc_normal_(m.weight, std=0.02)
++                nn.init.zeros_(m.bias)
++        if self.frozen_blocks > 0:
++            for prm in self.frozen_parameters():
++                prm.requires_grad_(False)
++
++    def _frozen_modules(self) -> list[nn.Module]:
++        return [self.patch_embed, *self.blocks[: self.frozen_blocks]] if self.frozen_blocks > 0 else []
++
++    def frozen_parameters(self) -> list[nn.Parameter]:
++        if self.frozen_blocks <= 0:
++            return []
++        out = [self.cls_token, self.reg_token, self.pos_embed]
++        for m in self._frozen_modules():
++            out.extend(m.parameters())
++        return out
++
++    def train(self, mode: bool = True):
++        super().train(mode)
++        for m in self._frozen_modules():
++            m.eval()
++        return self
++
++    def load_timm_state_dict(self, state_dict: dict[str, Tensor]) -> None:
++        own = self.state_dict()
++        missing = sorted(set(own) - set(state_dict))
++        unexpected = sorted(set(state_dict) - set(own))
++        shapes = sorted(
++            k for k in own if k in state_dict and tuple(own[k].shape) != tuple(state_dict[k].shape)
++        )
++        if missing or unexpected or shapes:
++            raise ValueError(
++                "backbone weights do not match the architecture: "
++                f"missing {missing[:5]}, unexpected {unexpected[:5]}, shape mismatch {shapes[:5]}"
++            )
++        self.load_state_dict(state_dict, strict=True)
++
++    def _pos(self, gh: int, gw: int, dtype: torch.dtype) -> Tensor:
++        g = self.pos_grid
++        if (gh, gw) == (g, g):
++            return self.pos_embed.to(dtype)
++        pos = self.pos_embed.float().reshape(1, g, g, -1).permute(0, 3, 1, 2)
++        pos = F.interpolate(pos, size=(gh, gw), mode="bicubic", antialias=True)
++        return pos.permute(0, 2, 3, 1).reshape(1, gh * gw, -1).to(dtype)
++
++    def _tokens(self, x: Tensor) -> tuple[Tensor, int, int]:
++        if x.shape[-2] % self.patch or x.shape[-1] % self.patch:
++            raise ValueError(
++                f"image sides {tuple(x.shape[-2:])} are not multiples of the {self.patch} px patch"
++            )
++        x = self.patch_embed.proj(x)  # (m, dim, gh, gw)
++        gh, gw = x.shape[-2:]
++        x = x.flatten(2).transpose(1, 2)
++        x = x + self._pos(gh, gw, x.dtype)
++        m = x.shape[0]
++        prefix = torch.cat([self.cls_token, self.reg_token], dim=1).to(x.dtype).expand(m, -1, -1)
++        return torch.cat([prefix, x], dim=1), gh, gw
++
++    def forward(self, x: Tensor) -> Tensor:
++        k = self.frozen_blocks
++        if k > 0:
++            with torch.no_grad():
++                x, gh, gw = self._tokens(x)
++                for block in self.blocks[:k]:
++                    x = block(x)
++        else:
++            x, gh, gw = self._tokens(x)
++        for block in self.blocks[k:]:
++            x = block(x)
++        x = self.norm(x)[:, self.num_prefix :]  # patch tokens only
++        return x.reshape(x.shape[0], gh, gw, x.shape[-1]).permute(0, 3, 1, 2)
++
++
++class BackboneVisionEncoder(nn.Module):
++    """Local patch 2: TinyVisionEncoder with the scratch CNN replaced by a shared ViT backbone.
++
++    [0, 1] image -> backbone mean/std -> ViT patch-token grid -> 1x1 conv to cnn_widths[-1] -> FiLM (task +
++    view embedding, zero-initialised) -> SpatialSoftmax -> the same Linear projection as the CNN encoder.
++    Under autocast the backbone, the 1x1 conv and the FiLM run in the autocast dtype; the SpatialSoftmax
++    (keypoint conv, softmax, expected coordinates) and the projection always run in fp32.
++    The fovea view may have its own crop, hence its own grid: it shares the keypoint conv and gets a second
++    coordinate grid (`pool_fovea`, no parameters).
++    """
++
++    def __init__(self, config: TinyflowConfig, film_cond_dim: int):
++        super().__init__()
++        spec = VISION_BACKBONES[config.vision_backbone]
++        width = config.cnn_widths[-1]
++        patch = spec["patch"]
++        self.backbone = ViTBackbone(spec, config.backbone_frozen_blocks)
++        self.reduce = nn.Conv2d(spec["dim"], width, kernel_size=1)
++        self.film = FiLM(film_cond_dim, width)
++        crop_h, crop_w = config.image_crop_shape
++        self.grid = (crop_h // patch, crop_w // patch)
++        self.pool = SpatialSoftmax((width, *self.grid), num_kp=config.num_keypoints)
++        fovea_crop = config.fovea_crop_shape if config.fovea else None
++        self.fovea_grid = (fovea_crop[0] // patch, fovea_crop[1] // patch) if fovea_crop else self.grid
++        if self.fovea_grid != self.grid:
++            self.pool_fovea = SpatialSoftmax((config.num_keypoints, *self.fovea_grid), num_kp=None)
++        else:
++            self.pool_fovea = None
++        self.out = nn.Linear(config.num_keypoints * 2, config.vision_feature_dim)
++        # from the config, like the fovea buffers: not part of the state dict
++        mean = torch.tensor(spec["mean"], dtype=torch.float32).view(1, 3, 1, 1)
++        std = torch.tensor(spec["std"], dtype=torch.float32).view(1, 3, 1, 1)
++        self.register_buffer("mean", mean, persistent=False)
++        self.register_buffer("std", std, persistent=False)
++
++    def load_pretrained_backbone(self, path) -> None:
++        """Published weights (a timm-layout safetensors file) into the backbone, strictly. Called by the
++        trainer on a fresh policy only; never at construction, never at evaluation."""
++        from safetensors.torch import load_file
++
++        self.backbone.load_timm_state_dict(load_file(str(path)))
++
++    def forward(self, x: Tensor, film_cond: Tensor) -> Tensor:
++        x = ((x - self.mean) / self.std).contiguous(memory_format=torch.channels_last)
++        feats = self.backbone(x)  # (m, dim, gh, gw), channels-last strides
++        feats = self.film(self.reduce(feats.contiguous(memory_format=torch.channels_last)), film_cond)
++        grid = tuple(feats.shape[-2:])
++        with torch.autocast(device_type=feats.device.type, enabled=False):
++            feats = feats.float()
++            if grid == self.grid:
++                keypoints = self.pool(feats)
++            elif self.pool_fovea is not None and grid == self.fovea_grid:
++                keypoints = self.pool_fovea(self.pool.nets(feats))
++            else:
++                raise ValueError(
++                    f"feature grid {grid}: expected the image grid {self.grid} "
++                    f"or the fovea grid {self.fovea_grid}"
++                )
++            return self.out(keypoints.flatten(start_dim=1))
++
++
+ class TinyObservationEncoder(nn.Module):
+     """Fuses camera views, proprioceptive state, and task embedding into one conditioning vector."""
+ 
+@@ -472,11 +719,24 @@ class TinyObservationEncoder(nn.Module):
+         self.fovea = bool(config.fovea)
+         self.num_views = self.num_cameras + (1 if self.fovea else 0)
+         self.image_obs_steps = config.image_obs_steps or config.n_obs_steps
++        # Local patch 2: with the defaults fovea_obs_steps == image_obs_steps, the encoder is the scratch CNN
++        # and forward() never takes the multi-resolution path.
++        self.fovea_obs_steps = (config.fovea_obs_steps or self.image_obs_steps) if self.fovea else 0
++        self.fovea_crop_shape = config.fovea_crop_shape or config.image_crop_shape
++        self.multires = bool(
++            config.vision_backbone is not None
++            or config.fovea_obs_steps is not None
++            or config.fovea_crop_shape is not None
++            or config.image_crop_per_sample
++        )
+ 
+         self.task_embedding = nn.Embedding(config.num_tasks, config.task_embed_dim)
+         self.view_embedding = nn.Embedding(self.num_views, config.task_embed_dim)
+ 
+-        self.vision_encoder = TinyVisionEncoder(config, film_cond_dim=config.task_embed_dim)
++        if config.vision_backbone is None:
++            self.vision_encoder = TinyVisionEncoder(config, film_cond_dim=config.task_embed_dim)
++        else:
++            self.vision_encoder = BackboneVisionEncoder(config, film_cond_dim=config.task_embed_dim)
+ 
+         state_dim = config.robot_state_feature.shape[0]
+         self.state_encoder = nn.Sequential(
+@@ -485,8 +745,11 @@ class TinyObservationEncoder(nn.Module):
+             nn.Linear(config.state_feature_dim, config.state_feature_dim),
+         )
+ 
++        # images per sample: every camera at image_obs_steps steps + the fovea at fovea_obs_steps steps
++        # (= num_views * image_obs_steps with the defaults)
++        num_images = self.num_cameras * self.image_obs_steps + self.fovea_obs_steps
+         raw_cond_dim = (
+-            config.vision_feature_dim * self.num_views * self.image_obs_steps
++            config.vision_feature_dim * num_images
+             + config.state_feature_dim * config.n_obs_steps
+             + config.task_embed_dim
+         )
+@@ -630,7 +893,100 @@ class TinyObservationEncoder(nn.Module):
+         raw_cond = torch.cat([visual_feats, state_feats, task_emb], dim=-1)
+         return self.cond_proj(raw_cond)
+ 
++    def _crop_steps(self, images: Tensor, steps: int, shape) -> Tensor:
++        """Local patch 2. (b * steps, c, h, w) -> (b * steps, c, *shape); all steps of a sample share one
++        offset. Evaluation: center crop (torchvision's rounding). Training: a random offset, one per sample
++        with image_crop_per_sample, else one for the whole batch (what RandomCrop does on a batch tensor)."""
++        if shape is None:
++            return images
++        crop_h, crop_w = int(shape[0]), int(shape[1])
++        m, _, hh, ww = images.shape
++        if (hh, ww) == (crop_h, crop_w):
++            return images
++        if hh < crop_h or ww < crop_w:
++            raise ValueError(f"cannot crop {crop_h}x{crop_w} from {hh}x{ww} images")
++        if not (self.training and self.config.image_crop_is_random):
++            top, left = int(round((hh - crop_h) / 2.0)), int(round((ww - crop_w) / 2.0))
++            return images[:, :, top : top + crop_h, left : left + crop_w]
++        if not self.config.image_crop_per_sample:
++            top = int(torch.randint(0, hh - crop_h + 1, size=(1,)).item())
++            left = int(torch.randint(0, ww - crop_w + 1, size=(1,)).item())
++            return images[:, :, top : top + crop_h, left : left + crop_w]
++        b = m // steps
++        dev = images.device
++        # offsets come from the CPU generator (as RandomCrop's do): a seed gives the same crops on any device
++        top = torch.randint(0, hh - crop_h + 1, size=(b,)).repeat_interleave(steps).to(dev)
++        left = torch.randint(0, ww - crop_w + 1, size=(b,)).repeat_interleave(steps).to(dev)
++        rows = (top[:, None] + torch.arange(crop_h, device=dev))[:, :, None]  # (m, crop_h, 1)
++        cols = (left[:, None] + torch.arange(crop_w, device=dev))[:, None, :]  # (m, 1, crop_w)
++        out = images[torch.arange(m, device=dev)[:, None, None], :, rows, cols]  # (m, crop_h, crop_w, c)
++        return out.permute(0, 3, 1, 2)
++
++    def build_views(self, batch: dict[str, Tensor]) -> list[tuple[int, int, Tensor]]:
++        """Local patch 2. The images the vision encoder sees, per view: (view id, steps, images) with images
++        (b * steps, c, h, w), steps oldest first. Cameras come first (resized, then cropped), the fovea last
++        (cropped only).
++        Training batches carry the fovea as "observation.fovea"; without it the windows are cut from the
++        full-resolution frames here, which is what evaluation does."""
++        state = batch[OBS_STATE]
++        if state.dim() == 2:
++            state = state.unsqueeze(1)
++        batch_size = state.shape[0]
++        images = batch[OBS_IMAGES]
++        if images.dim() == 5:  # (b, n, c, h, w) -> add obs-step axis
++            images = images.unsqueeze(1)
++        s_img, s_fov = self.image_obs_steps, self.fovea_obs_steps
++        images = images[:, -s_img:]  # (b, s_img, n, c, h, w)
++
++        views = []
++        for n in range(self.num_cameras):
++            x = images[:, :, n].flatten(0, 1)
++            if self.resize is not None:
++                x = self.resize(x)
++            views.append((n, s_img, self._crop_steps(x, s_img, self.config.image_crop_shape)))
++        if self.fovea:
++            fovea = batch.get("observation.fovea")
++            if fovea is None:
++                frames = images[:, -s_fov:, 0].flatten(0, 1)
++                fovea = self.cut_fovea(frames, state[:, -s_fov:, :3].reshape(-1, 3))
++            else:
++                if fovea.dim() == 4:
++                    fovea = fovea.unsqueeze(1)
++                if fovea.shape[0] != batch_size or fovea.shape[1] < s_fov:
++                    raise ValueError(
++                        f"observation.fovea {tuple(fovea.shape)} does not hold {s_fov} step(s) per sample"
++                    )
++                fovea = fovea[:, -s_fov:].flatten(0, 1)
++            size = self.config.fovea_size
++            if fovea.shape[-1] != size or fovea.shape[-2] != size:
++                raise ValueError(f"fovea windows must be {size} px, got {tuple(fovea.shape[-2:])}")
++            views.append((self.num_cameras, s_fov, self._crop_steps(fovea, s_fov, self.fovea_crop_shape)))
++        return views
++
++    def _forward_multires(self, batch: dict[str, Tensor], task_index: Tensor) -> Tensor:
++        """Local patch 2: views that differ in step count and resolution, each through the shared vision
++        encoder with its own view embedding. Feature order: every camera's steps (oldest first), then the
++        fovea's. The small fusion MLPs run in fp32 even under autocast."""
++        state = batch[OBS_STATE]
++        if state.dim() == 2:
++            state = state.unsqueeze(1)
++        batch_size = state.shape[0]
++        task_emb = self.task_embedding(task_index)  # (b, e)
++
++        feats = []
++        for view_id, steps, images in self.build_views(batch):
++            film_cond = task_emb + self.view_embedding.weight[view_id]  # (b, e)
++            film_cond = film_cond[:, None, :].expand(batch_size, steps, -1).reshape(batch_size * steps, -1)
++            feats.append(self.vision_encoder(images, film_cond).reshape(batch_size, -1))  # (b, steps * f)
++
++        with torch.autocast(device_type=state.device.type, enabled=False):
++            state_feats = self.state_encoder(state.float()).flatten(start_dim=1)
++            raw_cond = torch.cat([f.float() for f in feats] + [state_feats, task_emb.float()], dim=-1)
++            return self.cond_proj(raw_cond)
++
+     def forward(self, batch: dict[str, Tensor], task_index: Tensor) -> Tensor:
++        if self.multires:
++            return self._forward_multires(batch, task_index)
+         if self.fovea or self.image_obs_steps != self.config.n_obs_steps:
+             return self._forward_views(batch, task_index)
+ 
+-- 
+2.43.0
+

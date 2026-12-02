@@ -1,0 +1,1175 @@
+{
+ "_comment": "Jobs behind the reported numbers, in dependency order. Run each with ROBOTICS_ROOT=work python -m robotics.run_job --job <id> after copying this file to work/queue.json. eval.overrides pins the action execution every reported evaluation used (4-step chunks, no temporal ensembling); in the original run it came from a validation-seed selection (paper, Section 4).",
+ "jobs": [
+  {
+   "id": "convert-mt50",
+   "kind": "convert_mt50",
+   "gpu": false,
+   "target": "B",
+   "needs": []
+  },
+  {
+   "id": "convert-mt50-fovea",
+   "kind": "convert_mt50_fovea",
+   "gpu": false,
+   "target": "B",
+   "needs": [
+    "convert-mt50"
+   ]
+  },
+  {
+   "id": "gen-mt50-expert",
+   "kind": "gen_mt50_expert",
+   "gpu": true,
+   "target": "B",
+   "params": {
+    "eps_per_task": 30
+   },
+   "needs": [
+    "convert-mt50"
+   ]
+  },
+  {
+   "id": "gen-mt50-expert-fovea",
+   "kind": "gen_mt50_expert",
+   "gpu": true,
+   "target": "B",
+   "params": {
+    "eps_per_task": 30,
+    "fovea": true,
+    "sidecar_only": true
+   },
+   "needs": [
+    "gen-mt50-expert"
+   ]
+  },
+  {
+   "id": "gen-mt50-recover-1of5",
+   "kind": "gen_mt50_expert",
+   "gpu": true,
+   "target": "B",
+   "params": {
+    "eps_per_task": 60,
+    "out": "mt50_144_recover",
+    "seed_base": 300000,
+    "ep_base": 200000,
+    "index_base": 20000000,
+    "max_steps": 350,
+    "noise": {
+     "mix": [
+      [
+       0.45,
+       {
+        "sigma": 0.2,
+        "shove_p": 0.03,
+        "shove_len": 6,
+        "shove_mag": 0.6
+       }
+      ],
+      [
+       0.4,
+       {
+        "sigma": 0.3,
+        "shove_p": 0.04,
+        "shove_len": 10,
+        "shove_mag": 0.8
+       }
+      ],
+      [
+       0.15,
+       {
+        "sigma": 0.3,
+        "shove_p": 0.05,
+        "shove_len": 14,
+        "shove_mag": 1.0,
+        "grip_p": 0.01,
+        "grip_len": 8
+       }
+      ]
+     ]
+    },
+    "fovea": true,
+    "only": [
+     "assembly-v3",
+     "button-press-topdown-wall-v3",
+     "coffee-push-v3",
+     "door-open-v3",
+     "faucet-open-v3",
+     "handle-pull-side-v3",
+     "pick-out-of-hole-v3",
+     "plate-slide-side-v3",
+     "reach-v3",
+     "stick-push-v3"
+    ]
+   },
+   "needs": [
+    "convert-mt50"
+   ]
+  },
+  {
+   "id": "gen-mt50-recover-2of5",
+   "kind": "gen_mt50_expert",
+   "gpu": true,
+   "target": "B",
+   "params": {
+    "eps_per_task": 60,
+    "out": "mt50_144_recover",
+    "seed_base": 300000,
+    "ep_base": 200000,
+    "index_base": 20000000,
+    "max_steps": 350,
+    "noise": {
+     "mix": [
+      [
+       0.45,
+       {
+        "sigma": 0.2,
+        "shove_p": 0.03,
+        "shove_len": 6,
+        "shove_mag": 0.6
+       }
+      ],
+      [
+       0.4,
+       {
+        "sigma": 0.3,
+        "shove_p": 0.04,
+        "shove_len": 10,
+        "shove_mag": 0.8
+       }
+      ],
+      [
+       0.15,
+       {
+        "sigma": 0.3,
+        "shove_p": 0.05,
+        "shove_len": 14,
+        "shove_mag": 1.0,
+        "grip_p": 0.01,
+        "grip_len": 8
+       }
+      ]
+     ]
+    },
+    "fovea": true,
+    "only": [
+     "basketball-v3",
+     "button-press-v3",
+     "dial-turn-v3",
+     "door-unlock-v3",
+     "hammer-v3",
+     "handle-pull-v3",
+     "pick-place-v3",
+     "plate-slide-v3",
+     "reach-wall-v3",
+     "sweep-into-v3"
+    ]
+   },
+   "needs": [
+    "convert-mt50"
+   ]
+  },
+  {
+   "id": "gen-mt50-recover-3of5",
+   "kind": "gen_mt50_expert",
+   "gpu": true,
+   "target": "B",
+   "params": {
+    "eps_per_task": 60,
+    "out": "mt50_144_recover",
+    "seed_base": 300000,
+    "ep_base": 200000,
+    "index_base": 20000000,
+    "max_steps": 350,
+    "noise": {
+     "mix": [
+      [
+       0.45,
+       {
+        "sigma": 0.2,
+        "shove_p": 0.03,
+        "shove_len": 6,
+        "shove_mag": 0.6
+       }
+      ],
+      [
+       0.4,
+       {
+        "sigma": 0.3,
+        "shove_p": 0.04,
+        "shove_len": 10,
+        "shove_mag": 0.8
+       }
+      ],
+      [
+       0.15,
+       {
+        "sigma": 0.3,
+        "shove_p": 0.05,
+        "shove_len": 14,
+        "shove_mag": 1.0,
+        "grip_p": 0.01,
+        "grip_len": 8
+       }
+      ]
+     ]
+    },
+    "fovea": true,
+    "only": [
+     "bin-picking-v3",
+     "button-press-wall-v3",
+     "disassemble-v3",
+     "drawer-close-v3",
+     "hand-insert-v3",
+     "lever-pull-v3",
+     "pick-place-wall-v3",
+     "push-back-v3",
+     "shelf-place-v3",
+     "sweep-v3"
+    ]
+   },
+   "needs": [
+    "convert-mt50"
+   ]
+  },
+  {
+   "id": "gen-mt50-recover-4of5",
+   "kind": "gen_mt50_expert",
+   "gpu": true,
+   "target": "B",
+   "params": {
+    "eps_per_task": 60,
+    "out": "mt50_144_recover",
+    "seed_base": 300000,
+    "ep_base": 200000,
+    "index_base": 20000000,
+    "max_steps": 350,
+    "noise": {
+     "mix": [
+      [
+       0.45,
+       {
+        "sigma": 0.2,
+        "shove_p": 0.03,
+        "shove_len": 6,
+        "shove_mag": 0.6
+       }
+      ],
+      [
+       0.4,
+       {
+        "sigma": 0.3,
+        "shove_p": 0.04,
+        "shove_len": 10,
+        "shove_mag": 0.8
+       }
+      ],
+      [
+       0.15,
+       {
+        "sigma": 0.3,
+        "shove_p": 0.05,
+        "shove_len": 14,
+        "shove_mag": 1.0,
+        "grip_p": 0.01,
+        "grip_len": 8
+       }
+      ]
+     ]
+    },
+    "fovea": true,
+    "only": [
+     "box-close-v3",
+     "coffee-button-v3",
+     "door-close-v3",
+     "drawer-open-v3",
+     "handle-press-side-v3",
+     "peg-insert-side-v3",
+     "plate-slide-back-side-v3",
+     "push-v3",
+     "soccer-v3",
+     "window-close-v3"
+    ]
+   },
+   "needs": [
+    "convert-mt50"
+   ]
+  },
+  {
+   "id": "gen-mt50-recover-5of5",
+   "kind": "gen_mt50_expert",
+   "gpu": true,
+   "target": "B",
+   "params": {
+    "eps_per_task": 60,
+    "out": "mt50_144_recover",
+    "seed_base": 300000,
+    "ep_base": 200000,
+    "index_base": 20000000,
+    "max_steps": 350,
+    "noise": {
+     "mix": [
+      [
+       0.45,
+       {
+        "sigma": 0.2,
+        "shove_p": 0.03,
+        "shove_len": 6,
+        "shove_mag": 0.6
+       }
+      ],
+      [
+       0.4,
+       {
+        "sigma": 0.3,
+        "shove_p": 0.04,
+        "shove_len": 10,
+        "shove_mag": 0.8
+       }
+      ],
+      [
+       0.15,
+       {
+        "sigma": 0.3,
+        "shove_p": 0.05,
+        "shove_len": 14,
+        "shove_mag": 1.0,
+        "grip_p": 0.01,
+        "grip_len": 8
+       }
+      ]
+     ]
+    },
+    "fovea": true,
+    "only": [
+     "button-press-topdown-v3",
+     "coffee-pull-v3",
+     "door-lock-v3",
+     "faucet-close-v3",
+     "handle-press-v3",
+     "peg-unplug-side-v3",
+     "plate-slide-back-v3",
+     "push-wall-v3",
+     "stick-pull-v3",
+     "window-open-v3"
+    ]
+   },
+   "needs": [
+    "convert-mt50"
+   ]
+  },
+  {
+   "id": "audit-init-overlap-mt50",
+   "kind": "audit_init_overlap",
+   "gpu": false,
+   "target": "B",
+   "params": {
+    "store": "mt50_144",
+    "test_seed": 1000,
+    "test_n": 50,
+    "val_seed": 500000,
+    "val_n": 30,
+    "tol_m": 0.001,
+    "max_wall_s": 1500
+   },
+   "needs": [
+    "convert-mt50",
+    "convert-mt50-fovea"
+   ]
+  },
+  {
+   "id": "eval-expert-mt50-test50",
+   "kind": "eval_expert",
+   "gpu": false,
+   "target": "B",
+   "track": "scripted expert (privileged state; reference only)",
+   "params": {
+    "seed": 1000,
+    "n_episodes": 50,
+    "role": "test",
+    "max_wall_s": 3600
+   },
+   "needs": []
+  },
+  {
+   "id": "eval-expert-mt50-val30",
+   "kind": "eval_expert",
+   "gpu": false,
+   "target": "B",
+   "track": "scripted expert (privileged state; reference only)",
+   "params": {
+    "seed": 500000,
+    "n_episodes": 30,
+    "role": "validation",
+    "max_wall_s": 3600
+   },
+   "needs": []
+  },
+  {
+   "id": "mt50v8-l1-seed1000",
+   "kind": "train_eval",
+   "gpu": true,
+   "target": "B",
+   "track": "dataset only (LeRobot protocol)",
+   "spec": {
+    "policy": {
+     "n_obs_steps": 2,
+     "horizon": 16,
+     "n_action_steps": 8,
+     "objective": "l1",
+     "progress_aux_weight": 0.05,
+     "hidden_dim": 288,
+     "cond_dim": 288,
+     "num_heads": 8,
+     "num_layers": 4,
+     "cnn_widths": [
+      48,
+      96,
+      192,
+      288
+     ],
+     "num_keypoints": 96,
+     "vision_feature_dim": 192
+    },
+    "dataset": {
+     "type": "mt50_144",
+     "decode": "gpu",
+     "clip_action": true,
+     "merge_tasks": {
+      "Push the puck back toward the robot to the goal": "Push the puck to a goal"
+     }
+    },
+    "steps": 100000,
+    "batch_size": 128,
+    "seed": 1000,
+    "eval": {
+     "env_type": "metaworld",
+     "task": "easy,medium,hard,very_hard",
+     "n_episodes": 10,
+     "batch_size": 5,
+     "seed": 1000,
+     "overrides": {
+      "temporal_ensemble_coeff": null,
+      "n_action_steps": 4
+     }
+    },
+    "arch": "l-v8-l1",
+    "val_eval": {
+     "seed": 500000,
+     "n_episodes": 30
+    },
+    "sampling": {
+     "drop_last": 0,
+     "task_balanced": true,
+     "success_only": true,
+     "action_shift": 1
+    }
+   },
+   "needs": [
+    "convert-mt50",
+    "convert-mt50-fovea"
+   ]
+  },
+  {
+   "id": "mt50v8-l1-seed2000",
+   "kind": "train_eval",
+   "gpu": true,
+   "target": "B",
+   "track": "dataset only (LeRobot protocol)",
+   "spec": {
+    "policy": {
+     "n_obs_steps": 2,
+     "horizon": 16,
+     "n_action_steps": 8,
+     "objective": "l1",
+     "progress_aux_weight": 0.05,
+     "hidden_dim": 288,
+     "cond_dim": 288,
+     "num_heads": 8,
+     "num_layers": 4,
+     "cnn_widths": [
+      48,
+      96,
+      192,
+      288
+     ],
+     "num_keypoints": 96,
+     "vision_feature_dim": 192
+    },
+    "dataset": {
+     "type": "mt50_144",
+     "decode": "gpu",
+     "clip_action": true,
+     "merge_tasks": {
+      "Push the puck back toward the robot to the goal": "Push the puck to a goal"
+     }
+    },
+    "steps": 100000,
+    "batch_size": 128,
+    "seed": 2000,
+    "eval": {
+     "env_type": "metaworld",
+     "task": "easy,medium,hard,very_hard",
+     "n_episodes": 10,
+     "batch_size": 5,
+     "seed": 1000,
+     "overrides": {
+      "temporal_ensemble_coeff": null,
+      "n_action_steps": 4
+     }
+    },
+    "arch": "l-v8-l1",
+    "sampling": {
+     "drop_last": 0,
+     "task_balanced": true,
+     "success_only": true,
+     "action_shift": 1
+    }
+   },
+   "needs": []
+  },
+  {
+   "id": "mt50v8-l1-seed3000",
+   "kind": "train_eval",
+   "gpu": true,
+   "target": "B",
+   "track": "dataset only (LeRobot protocol)",
+   "spec": {
+    "policy": {
+     "n_obs_steps": 2,
+     "horizon": 16,
+     "n_action_steps": 8,
+     "objective": "l1",
+     "progress_aux_weight": 0.05,
+     "hidden_dim": 288,
+     "cond_dim": 288,
+     "num_heads": 8,
+     "num_layers": 4,
+     "cnn_widths": [
+      48,
+      96,
+      192,
+      288
+     ],
+     "num_keypoints": 96,
+     "vision_feature_dim": 192
+    },
+    "dataset": {
+     "type": "mt50_144",
+     "decode": "gpu",
+     "clip_action": true,
+     "merge_tasks": {
+      "Push the puck back toward the robot to the goal": "Push the puck to a goal"
+     }
+    },
+    "steps": 100000,
+    "batch_size": 128,
+    "seed": 3000,
+    "eval": {
+     "env_type": "metaworld",
+     "task": "easy,medium,hard,very_hard",
+     "n_episodes": 10,
+     "batch_size": 5,
+     "seed": 1000,
+     "overrides": {
+      "temporal_ensemble_coeff": null,
+      "n_action_steps": 4
+     }
+    },
+    "arch": "l-v8-l1",
+    "sampling": {
+     "drop_last": 0,
+     "task_balanced": true,
+     "success_only": true,
+     "action_shift": 1
+    },
+    "accum": 4
+   },
+   "needs": []
+  },
+  {
+   "id": "mt50v8-l1-seed4000",
+   "kind": "train_eval",
+   "gpu": true,
+   "target": "B",
+   "track": "dataset only (LeRobot protocol)",
+   "spec": {
+    "policy": {
+     "n_obs_steps": 2,
+     "horizon": 16,
+     "n_action_steps": 8,
+     "objective": "l1",
+     "progress_aux_weight": 0.05,
+     "hidden_dim": 288,
+     "cond_dim": 288,
+     "num_heads": 8,
+     "num_layers": 4,
+     "cnn_widths": [
+      48,
+      96,
+      192,
+      288
+     ],
+     "num_keypoints": 96,
+     "vision_feature_dim": 192
+    },
+    "dataset": {
+     "type": "mt50_144",
+     "decode": "gpu",
+     "clip_action": true,
+     "merge_tasks": {
+      "Push the puck back toward the robot to the goal": "Push the puck to a goal"
+     }
+    },
+    "steps": 100000,
+    "batch_size": 128,
+    "seed": 4000,
+    "eval": {
+     "env_type": "metaworld",
+     "task": "easy,medium,hard,very_hard",
+     "n_episodes": 10,
+     "batch_size": 5,
+     "seed": 1000,
+     "overrides": {
+      "temporal_ensemble_coeff": null,
+      "n_action_steps": 4
+     }
+    },
+    "arch": "l-v8-l1",
+    "sampling": {
+     "drop_last": 0,
+     "task_balanced": true,
+     "success_only": true,
+     "action_shift": 1
+    },
+    "accum": 4
+   },
+   "needs": []
+  },
+  {
+   "id": "mt50v8-l1-seed5000",
+   "kind": "train_eval",
+   "gpu": true,
+   "target": "B",
+   "track": "dataset only (LeRobot protocol)",
+   "spec": {
+    "policy": {
+     "n_obs_steps": 2,
+     "horizon": 16,
+     "n_action_steps": 8,
+     "objective": "l1",
+     "progress_aux_weight": 0.05,
+     "hidden_dim": 288,
+     "cond_dim": 288,
+     "num_heads": 8,
+     "num_layers": 4,
+     "cnn_widths": [
+      48,
+      96,
+      192,
+      288
+     ],
+     "num_keypoints": 96,
+     "vision_feature_dim": 192
+    },
+    "dataset": {
+     "type": "mt50_144",
+     "decode": "gpu",
+     "clip_action": true,
+     "merge_tasks": {
+      "Push the puck back toward the robot to the goal": "Push the puck to a goal"
+     }
+    },
+    "steps": 100000,
+    "batch_size": 128,
+    "seed": 5000,
+    "eval": {
+     "env_type": "metaworld",
+     "task": "easy,medium,hard,very_hard",
+     "n_episodes": 10,
+     "batch_size": 5,
+     "seed": 1000,
+     "overrides": {
+      "temporal_ensemble_coeff": null,
+      "n_action_steps": 4
+     }
+    },
+    "arch": "l-v8-l1",
+    "sampling": {
+     "drop_last": 0,
+     "task_balanced": true,
+     "success_only": true,
+     "action_shift": 1
+    },
+    "accum": 4
+   },
+   "needs": []
+  },
+  {
+   "id": "tight50-mt50v8-l1-seed1000",
+   "kind": "eval_run",
+   "gpu": true,
+   "target": "B",
+   "track": "dataset only (LeRobot protocol)",
+   "params": {
+    "eval": {
+     "n_episodes": 50,
+     "overrides": {
+      "temporal_ensemble_coeff": null,
+      "n_action_steps": 4
+     }
+    },
+    "run": "mt50v8-l1-seed1000",
+    "role": "tight50"
+   },
+   "needs": [
+    "mt50v8-l1-seed1000"
+   ]
+  },
+  {
+   "id": "tight50-mt50v8-l1-seed2000",
+   "kind": "eval_run",
+   "gpu": true,
+   "target": "B",
+   "track": "dataset only (LeRobot protocol)",
+   "params": {
+    "eval": {
+     "n_episodes": 50,
+     "overrides": {
+      "temporal_ensemble_coeff": null,
+      "n_action_steps": 4
+     }
+    },
+    "run": "mt50v8-l1-seed2000",
+    "role": "tight50"
+   },
+   "needs": [
+    "mt50v8-l1-seed2000"
+   ]
+  },
+  {
+   "id": "tight50-mt50v8-l1-seed3000",
+   "kind": "eval_run",
+   "gpu": true,
+   "target": "B",
+   "track": "dataset only (LeRobot protocol)",
+   "params": {
+    "eval": {
+     "n_episodes": 50,
+     "overrides": {
+      "temporal_ensemble_coeff": null,
+      "n_action_steps": 4
+     }
+    },
+    "run": "mt50v8-l1-seed3000",
+    "role": "tight50"
+   },
+   "needs": [
+    "mt50v8-l1-seed3000"
+   ]
+  },
+  {
+   "id": "tight50-mt50v8-l1-seed4000",
+   "kind": "eval_run",
+   "gpu": true,
+   "target": "B",
+   "track": "dataset only (LeRobot protocol)",
+   "params": {
+    "eval": {
+     "n_episodes": 50,
+     "overrides": {
+      "temporal_ensemble_coeff": null,
+      "n_action_steps": 4
+     }
+    },
+    "run": "mt50v8-l1-seed4000",
+    "role": "tight50"
+   },
+   "needs": [
+    "mt50v8-l1-seed4000"
+   ]
+  },
+  {
+   "id": "tight50-mt50v8-l1-seed5000",
+   "kind": "eval_run",
+   "gpu": true,
+   "target": "B",
+   "track": "dataset only (LeRobot protocol)",
+   "params": {
+    "eval": {
+     "n_episodes": 50,
+     "overrides": {
+      "temporal_ensemble_coeff": null,
+      "n_action_steps": 4
+     }
+    },
+    "run": "mt50v8-l1-seed5000",
+    "role": "tight50"
+   },
+   "needs": [
+    "mt50v8-l1-seed5000"
+   ]
+  },
+  {
+   "id": "val30-mt50v8-l1-seed2000",
+   "kind": "eval_run",
+   "gpu": true,
+   "target": "B",
+   "track": "dataset only (LeRobot protocol)",
+   "params": {
+    "eval": {
+     "seed": 500000,
+     "n_episodes": 30,
+     "patched_pass": false,
+     "overrides": {
+      "temporal_ensemble_coeff": null,
+      "n_action_steps": 4
+     }
+    },
+    "run": "mt50v8-l1-seed2000",
+    "role": "val30"
+   },
+   "needs": [
+    "mt50v8-l1-seed2000"
+   ]
+  },
+  {
+   "id": "val30-mt50v8-l1-seed3000",
+   "kind": "eval_run",
+   "gpu": true,
+   "target": "B",
+   "track": "dataset only (LeRobot protocol)",
+   "params": {
+    "eval": {
+     "seed": 500000,
+     "n_episodes": 30,
+     "patched_pass": false,
+     "overrides": {
+      "temporal_ensemble_coeff": null,
+      "n_action_steps": 4
+     }
+    },
+    "run": "mt50v8-l1-seed3000",
+    "role": "val30"
+   },
+   "needs": [
+    "mt50v8-l1-seed3000"
+   ]
+  },
+  {
+   "id": "val30-mt50v8-l1-seed4000",
+   "kind": "eval_run",
+   "gpu": true,
+   "target": "B",
+   "track": "dataset only (LeRobot protocol)",
+   "params": {
+    "eval": {
+     "seed": 500000,
+     "n_episodes": 30,
+     "patched_pass": false,
+     "overrides": {
+      "temporal_ensemble_coeff": null,
+      "n_action_steps": 4
+     }
+    },
+    "run": "mt50v8-l1-seed4000",
+    "role": "val30"
+   },
+   "needs": [
+    "mt50v8-l1-seed4000"
+   ]
+  },
+  {
+   "id": "val30-mt50v8-l1-seed5000",
+   "kind": "eval_run",
+   "gpu": true,
+   "target": "B",
+   "track": "dataset only (LeRobot protocol)",
+   "params": {
+    "eval": {
+     "seed": 500000,
+     "n_episodes": 30,
+     "patched_pass": false,
+     "overrides": {
+      "temporal_ensemble_coeff": null,
+      "n_action_steps": 4
+     }
+    },
+    "run": "mt50v8-l1-seed5000",
+    "role": "val30"
+   },
+   "needs": [
+    "mt50v8-l1-seed5000"
+   ]
+  },
+  {
+   "id": "mt50v6-l1-seed1000",
+   "kind": "train_eval",
+   "gpu": true,
+   "target": "B",
+   "track": "dataset+scripted-demos (disclosed)",
+   "spec": {
+    "policy": {
+     "n_obs_steps": 2,
+     "horizon": 16,
+     "n_action_steps": 8,
+     "objective": "l1",
+     "progress_aux_weight": 0.05,
+     "hidden_dim": 288,
+     "cond_dim": 288,
+     "num_heads": 8,
+     "num_layers": 4,
+     "cnn_widths": [
+      48,
+      96,
+      192,
+      288
+     ],
+     "num_keypoints": 96,
+     "vision_feature_dim": 192,
+     "fovea": true,
+     "image_obs_steps": 1,
+     "state_aux_weight": 0.1
+    },
+    "dataset": {
+     "type": "mt50_144",
+     "decode": "gpu",
+     "extra": [
+      "mt50_144_expert",
+      "mt50_144_recover"
+     ],
+     "clip_action": true,
+     "merge_tasks": {
+      "Push the puck back toward the robot to the goal": "Push the puck to a goal"
+     },
+     "fovea": true
+    },
+    "steps": 100000,
+    "batch_size": 128,
+    "seed": 1000,
+    "eval": {
+     "env_type": "metaworld",
+     "task": "easy,medium,hard,very_hard",
+     "n_episodes": 10,
+     "batch_size": 5,
+     "seed": 1000,
+     "overrides": {
+      "temporal_ensemble_coeff": null,
+      "n_action_steps": 4
+     }
+    },
+    "arch": "l-v6-fovea+expert+recover+ema",
+    "val_eval": {
+     "seed": 500000,
+     "n_episodes": 30
+    },
+    "ema": {
+     "power": 0.75,
+     "max_decay": 0.9999
+    }
+   },
+   "needs": [
+    "convert-mt50",
+    "gen-mt50-expert",
+    "gen-mt50-expert-fovea",
+    "gen-mt50-recover-1of5",
+    "gen-mt50-recover-2of5",
+    "gen-mt50-recover-3of5",
+    "gen-mt50-recover-4of5",
+    "gen-mt50-recover-5of5",
+    "convert-mt50-fovea"
+   ]
+  },
+  {
+   "id": "mt50v6-l1-seed2000",
+   "kind": "train_eval",
+   "gpu": true,
+   "target": "B",
+   "track": "dataset+scripted-demos (disclosed)",
+   "spec": {
+    "policy": {
+     "n_obs_steps": 2,
+     "horizon": 16,
+     "n_action_steps": 8,
+     "objective": "l1",
+     "progress_aux_weight": 0.05,
+     "hidden_dim": 288,
+     "cond_dim": 288,
+     "num_heads": 8,
+     "num_layers": 4,
+     "cnn_widths": [
+      48,
+      96,
+      192,
+      288
+     ],
+     "num_keypoints": 96,
+     "vision_feature_dim": 192,
+     "fovea": true,
+     "image_obs_steps": 1,
+     "state_aux_weight": 0.1
+    },
+    "dataset": {
+     "type": "mt50_144",
+     "decode": "gpu",
+     "extra": [
+      "mt50_144_expert",
+      "mt50_144_recover"
+     ],
+     "clip_action": true,
+     "merge_tasks": {
+      "Push the puck back toward the robot to the goal": "Push the puck to a goal"
+     },
+     "fovea": true
+    },
+    "steps": 100000,
+    "batch_size": 128,
+    "seed": 2000,
+    "eval": {
+     "env_type": "metaworld",
+     "task": "easy,medium,hard,very_hard",
+     "n_episodes": 10,
+     "batch_size": 5,
+     "seed": 1000,
+     "overrides": {
+      "temporal_ensemble_coeff": null,
+      "n_action_steps": 4
+     }
+    },
+    "arch": "l-v6-fovea+expert+recover+ema",
+    "ema": {
+     "power": 0.75,
+     "max_decay": 0.9999
+    }
+   },
+   "needs": []
+  },
+  {
+   "id": "mt50v6-l1-seed3000",
+   "kind": "train_eval",
+   "gpu": true,
+   "target": "B",
+   "track": "dataset+scripted-demos (disclosed)",
+   "spec": {
+    "policy": {
+     "n_obs_steps": 2,
+     "horizon": 16,
+     "n_action_steps": 8,
+     "objective": "l1",
+     "progress_aux_weight": 0.05,
+     "hidden_dim": 288,
+     "cond_dim": 288,
+     "num_heads": 8,
+     "num_layers": 4,
+     "cnn_widths": [
+      48,
+      96,
+      192,
+      288
+     ],
+     "num_keypoints": 96,
+     "vision_feature_dim": 192,
+     "fovea": true,
+     "image_obs_steps": 1,
+     "state_aux_weight": 0.1
+    },
+    "dataset": {
+     "type": "mt50_144",
+     "decode": "gpu",
+     "extra": [
+      "mt50_144_expert",
+      "mt50_144_recover"
+     ],
+     "clip_action": true,
+     "merge_tasks": {
+      "Push the puck back toward the robot to the goal": "Push the puck to a goal"
+     },
+     "fovea": true
+    },
+    "steps": 100000,
+    "batch_size": 128,
+    "seed": 3000,
+    "eval": {
+     "env_type": "metaworld",
+     "task": "easy,medium,hard,very_hard",
+     "n_episodes": 10,
+     "batch_size": 5,
+     "seed": 1000,
+     "overrides": {
+      "temporal_ensemble_coeff": null,
+      "n_action_steps": 4
+     }
+    },
+    "arch": "l-v6-fovea+expert+recover+ema",
+    "ema": {
+     "power": 0.75,
+     "max_decay": 0.9999
+    }
+   },
+   "needs": []
+  },
+  {
+   "id": "tight50-mt50v6-l1-seed1000",
+   "kind": "eval_run",
+   "gpu": true,
+   "target": "B",
+   "track": "dataset+scripted-demos (disclosed)",
+   "params": {
+    "eval": {
+     "n_episodes": 50,
+     "overrides": {
+      "temporal_ensemble_coeff": null,
+      "n_action_steps": 4
+     }
+    },
+    "run": "mt50v6-l1-seed1000",
+    "role": "tight50"
+   },
+   "needs": [
+    "mt50v6-l1-seed1000"
+   ]
+  },
+  {
+   "id": "tight50-mt50v6-l1-seed2000",
+   "kind": "eval_run",
+   "gpu": true,
+   "target": "B",
+   "track": "dataset+scripted-demos (disclosed)",
+   "params": {
+    "eval": {
+     "n_episodes": 50,
+     "overrides": {
+      "temporal_ensemble_coeff": null,
+      "n_action_steps": 4
+     }
+    },
+    "run": "mt50v6-l1-seed2000",
+    "role": "tight50"
+   },
+   "needs": [
+    "mt50v6-l1-seed2000"
+   ]
+  },
+  {
+   "id": "tight50-mt50v6-l1-seed3000",
+   "kind": "eval_run",
+   "gpu": true,
+   "target": "B",
+   "track": "dataset+scripted-demos (disclosed)",
+   "params": {
+    "eval": {
+     "n_episodes": 50,
+     "overrides": {
+      "temporal_ensemble_coeff": null,
+      "n_action_steps": 4
+     }
+    },
+    "run": "mt50v6-l1-seed3000",
+    "role": "tight50"
+   },
+   "needs": [
+    "mt50v6-l1-seed3000"
+   ]
+  }
+ ]
+}

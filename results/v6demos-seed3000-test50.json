@@ -1,0 +1,492 @@
+{
+  "policy_path": "runs/mt50v6-l1-seed3000/pretrained_model",
+  "env_type": "metaworld",
+  "task": "easy,medium,hard,very_hard",
+  "role": "test",
+  "n_episodes_per_task": 50,
+  "batch_size": 5,
+  "seed": 1000,
+  "seeds": "1000..1049 per task (LeRobot start_seed; per-reset object/goal positions)",
+  "overrides": {
+    "temporal_ensemble_coeff": null,
+    "n_action_steps": 4
+  },
+  "params": 9564430,
+  "task_string_condition": "stock lerobot v0.6.1 descriptions (push-back-v3 gets push-v3's string 'Push the puck to a goal')",
+  "patched_pass": "push-back-v3 re-run with the dataset string 'Push the puck back toward the robot to the goal'",
+  "set_seed_per_task": true,
+  "harness": {
+    "lerobot_fork": "k1000dai/MINERVA @64c3cc8 + local tinyflow-policy patch 143e904 (fovea view, off by default; a lerobot 0.6.1 fork; envs/ and scripts/lerobot_eval.py match upstream v0.6.1)",
+    "lerobot_fork_head": "143e904",
+    "lerobot": "0.6.1",
+    "metaworld": "3.0.0",
+    "mujoco": "3.3.2",
+    "torch": "2.11.0+cu128"
+  },
+  "mujoco": "3.3.2",
+  "per_task": [
+    {
+      "group": "easy",
+      "task_id": 0,
+      "task": "button-press-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 37.3
+    },
+    {
+      "group": "easy",
+      "task_id": 1,
+      "task": "button-press-topdown-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 30.8
+    },
+    {
+      "group": "easy",
+      "task_id": 2,
+      "task": "button-press-topdown-wall-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 53.7
+    },
+    {
+      "group": "easy",
+      "task_id": 3,
+      "task": "button-press-wall-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 43.5
+    },
+    {
+      "group": "easy",
+      "task_id": 4,
+      "task": "coffee-button-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 32.8
+    },
+    {
+      "group": "easy",
+      "task_id": 5,
+      "task": "dial-turn-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 78.5
+    },
+    {
+      "group": "easy",
+      "task_id": 6,
+      "task": "door-close-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 66.5
+    },
+    {
+      "group": "easy",
+      "task_id": 7,
+      "task": "door-lock-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 101.2
+    },
+    {
+      "group": "easy",
+      "task_id": 8,
+      "task": "door-open-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 47.2
+    },
+    {
+      "group": "easy",
+      "task_id": 9,
+      "task": "door-unlock-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 16.9
+    },
+    {
+      "group": "easy",
+      "task_id": 10,
+      "task": "drawer-close-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 27.8
+    },
+    {
+      "group": "easy",
+      "task_id": 11,
+      "task": "drawer-open-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 153.6
+    },
+    {
+      "group": "easy",
+      "task_id": 12,
+      "task": "faucet-close-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 17.9
+    },
+    {
+      "group": "easy",
+      "task_id": 13,
+      "task": "faucet-open-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 32.2
+    },
+    {
+      "group": "easy",
+      "task_id": 14,
+      "task": "handle-press-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 19.2
+    },
+    {
+      "group": "easy",
+      "task_id": 15,
+      "task": "handle-press-side-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 16.5
+    },
+    {
+      "group": "easy",
+      "task_id": 16,
+      "task": "handle-pull-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 34.8
+    },
+    {
+      "group": "easy",
+      "task_id": 17,
+      "task": "handle-pull-side-v3",
+      "pc_success": 96.0,
+      "n": 50,
+      "wall_s": 73.0
+    },
+    {
+      "group": "easy",
+      "task_id": 18,
+      "task": "lever-pull-v3",
+      "pc_success": 94.0,
+      "n": 50,
+      "wall_s": 63.0
+    },
+    {
+      "group": "easy",
+      "task_id": 19,
+      "task": "plate-slide-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 16.5
+    },
+    {
+      "group": "easy",
+      "task_id": 20,
+      "task": "plate-slide-back-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 24.7
+    },
+    {
+      "group": "easy",
+      "task_id": 21,
+      "task": "plate-slide-back-side-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 15.6
+    },
+    {
+      "group": "easy",
+      "task_id": 22,
+      "task": "plate-slide-side-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 14.6
+    },
+    {
+      "group": "easy",
+      "task_id": 23,
+      "task": "reach-v3",
+      "pc_success": 74.0,
+      "n": 50,
+      "wall_s": 140.8
+    },
+    {
+      "group": "easy",
+      "task_id": 24,
+      "task": "reach-wall-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 15.9
+    },
+    {
+      "group": "easy",
+      "task_id": 25,
+      "task": "window-close-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 23.7
+    },
+    {
+      "group": "easy",
+      "task_id": 26,
+      "task": "window-open-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 24.9
+    },
+    {
+      "group": "easy",
+      "task_id": 27,
+      "task": "peg-unplug-side-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 42.7
+    },
+    {
+      "group": "hard",
+      "task_id": 0,
+      "task": "assembly-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 116.0
+    },
+    {
+      "group": "hard",
+      "task_id": 1,
+      "task": "hand-insert-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 105.7
+    },
+    {
+      "group": "hard",
+      "task_id": 2,
+      "task": "pick-out-of-hole-v3",
+      "pc_success": 96.0,
+      "n": 50,
+      "wall_s": 280.6
+    },
+    {
+      "group": "hard",
+      "task_id": 3,
+      "task": "pick-place-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 52.2
+    },
+    {
+      "group": "hard",
+      "task_id": 4,
+      "task": "push-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 93.1
+    },
+    {
+      "group": "hard",
+      "task_id": 5,
+      "task": "push-back-v3",
+      "pc_success": 96.0,
+      "n": 50,
+      "wall_s": 363.3
+    },
+    {
+      "group": "medium",
+      "task_id": 0,
+      "task": "basketball-v3",
+      "pc_success": 98.0,
+      "n": 50,
+      "wall_s": 92.7
+    },
+    {
+      "group": "medium",
+      "task_id": 1,
+      "task": "bin-picking-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 63.7
+    },
+    {
+      "group": "medium",
+      "task_id": 2,
+      "task": "box-close-v3",
+      "pc_success": 92.0,
+      "n": 50,
+      "wall_s": 73.6
+    },
+    {
+      "group": "medium",
+      "task_id": 3,
+      "task": "coffee-pull-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 40.2
+    },
+    {
+      "group": "medium",
+      "task_id": 4,
+      "task": "coffee-push-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 25.0
+    },
+    {
+      "group": "medium",
+      "task_id": 5,
+      "task": "hammer-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 32.6
+    },
+    {
+      "group": "medium",
+      "task_id": 6,
+      "task": "peg-insert-side-v3",
+      "pc_success": 88.0,
+      "n": 50,
+      "wall_s": 126.1
+    },
+    {
+      "group": "medium",
+      "task_id": 7,
+      "task": "push-wall-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 44.3
+    },
+    {
+      "group": "medium",
+      "task_id": 8,
+      "task": "soccer-v3",
+      "pc_success": 82.0,
+      "n": 50,
+      "wall_s": 125.3
+    },
+    {
+      "group": "medium",
+      "task_id": 9,
+      "task": "sweep-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 69.0
+    },
+    {
+      "group": "medium",
+      "task_id": 10,
+      "task": "sweep-into-v3",
+      "pc_success": 94.0,
+      "n": 50,
+      "wall_s": 116.6
+    },
+    {
+      "group": "very_hard",
+      "task_id": 0,
+      "task": "shelf-place-v3",
+      "pc_success": 98.0,
+      "n": 50,
+      "wall_s": 130.3
+    },
+    {
+      "group": "very_hard",
+      "task_id": 1,
+      "task": "disassemble-v3",
+      "pc_success": 90.0,
+      "n": 50,
+      "wall_s": 226.6
+    },
+    {
+      "group": "very_hard",
+      "task_id": 2,
+      "task": "stick-pull-v3",
+      "pc_success": 96.0,
+      "n": 50,
+      "wall_s": 217.1
+    },
+    {
+      "group": "very_hard",
+      "task_id": 3,
+      "task": "stick-push-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 32.2
+    },
+    {
+      "group": "very_hard",
+      "task_id": 4,
+      "task": "pick-place-wall-v3",
+      "pc_success": 100.0,
+      "n": 50,
+      "wall_s": 41.4
+    }
+  ],
+  "per_group": {
+    "easy": {
+      "pc_success": 98.71428571428571,
+      "n_episodes": 1400
+    },
+    "hard": {
+      "pc_success": 98.66666666666667,
+      "n_episodes": 300
+    },
+    "medium": {
+      "pc_success": 95.81818181818181,
+      "n_episodes": 550
+    },
+    "very_hard": {
+      "pc_success": 96.8,
+      "n_episodes": 250
+    }
+  },
+  "tier_average": 97.49978354978354,
+  "overall": {
+    "pc_success": 97.88,
+    "n_episodes": 2500,
+    "ci95_pts": 0.5646781430018343
+  },
+  "patched": {
+    "per_group": {
+      "easy": {
+        "pc_success": 98.71428571428571,
+        "n_episodes": 1400
+      },
+      "hard": {
+        "pc_success": 98.66666666666667,
+        "n_episodes": 300
+      },
+      "medium": {
+        "pc_success": 95.81818181818181,
+        "n_episodes": 550
+      },
+      "very_hard": {
+        "pc_success": 96.8,
+        "n_episodes": 250
+      }
+    },
+    "tier_average": 97.49978354978354,
+    "overall": {
+      "pc_success": 97.88,
+      "n_episodes": 2500,
+      "ci95_pts": 0.5646781430018343
+    },
+    "description": "Push the puck back toward the robot to the goal",
+    "tasks": [
+      {
+        "group": "hard",
+        "task_id": 5,
+        "task": "push-back-v3",
+        "pc_success": 96.0,
+        "n": 50
+      }
+    ],
+    "tier_delta_vs_stock": 0.0
+  },
+  "eval_wall_s": 3849.5,
+  "finished_utc": "2026-11-25T05:05:21Z"
+}
