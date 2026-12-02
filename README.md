@@ -20,6 +20,8 @@ On the dataset-only track the 95% t-interval over seeds is 92.46 to 94.35, and e
 92.3, the highest self-reported MT50 average on the Evo-SOTA leaderboard (a different harness; see
 the paper, Section 5.7). The two tracks are reported separately and never mixed. Every number above
 is in `results/` (one `eval_info.json` per evaluation, with per-task rates) and `results/results.csv`.
+The `*-val30.json` files ran on the validation seeds (500000 and up) although their `role` field
+reads "test"; `results.csv` labels each file by the seeds it used.
 
 ## Layout
 

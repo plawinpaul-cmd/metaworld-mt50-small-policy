@@ -2,7 +2,8 @@
 
 Not in this repository (about 37 MB each, 8 policies, about 300 MB in all). Each directory is a LeRobot
 `pretrained_model` export: `config.json`, `model.safetensors` (38,260,420 bytes for v8), and the policy
-pre/post-processor files with their normalization statistics. Release location: to be added at publication.
+pre/post-processor files with their normalization statistics. Each is a `.tar.gz` asset of release v1.0: https://github.com/plawinpaul-cmd/metaworld-mt50-small-policy/releases/tag/v1.0 (unpack into
+`$ROBOTICS_ROOT/runs/<directory>/`).
 
 | directory (relative to the run root) | recipe | training seed | sha256 of model.safetensors |
 |---|---|---:|---|
@@ -14,7 +15,6 @@ pre/post-processor files with their normalization statistics. Release location: 
 | `runs/mt50v6-l1-seed1000/pretrained_model/` | v6 + demos (disclosed) | 1000 | `2e0abe2d1339d51fe3ab51f619d1b7150081334baff2c94137664856b70221a4` |
 | `runs/mt50v6-l1-seed2000/pretrained_model/` | v6 + demos (disclosed) | 2000 | `c6195f0f00dad405f7a76ca8710b301a037de8e23569ad185e7f75d5dd72fba6` |
 | `runs/mt50v6-l1-seed3000/pretrained_model/` | v6 + demos (disclosed) | 3000 | `f90e85f19b1ba388b948635f9fd7f2223b46977ef3549e5aebe27598e1f6d125` |
-| `runs/mt50v8-l1-seed1000/pretrained_model/` | v8 (dataset only) | 1000 | `38260420` |
 
 Evaluate one with an `eval_run` job in `configs/queue.json` once the directory is in place under
 `$ROBOTICS_ROOT/runs/`.

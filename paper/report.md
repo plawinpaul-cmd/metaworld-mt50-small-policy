@@ -694,8 +694,11 @@ episodes per task), against 98.35 for the scripted expert on the same test episo
 failures are centimetre-scale localization errors at contact, most of all on reach, and the lack of
 recovery after a slip.
 
-**Code and data.** {{TBD: repository URL and commit, and which checkpoints, per-task results and
-evaluation logs are released.}}
+**Code and data.** https://github.com/plawinpaul-cmd/metaworld-mt50-small-policy (code at commit c2ba456): training and evaluation code, the job specs
+behind every reported number, our two patches to MINERVA, and one `eval_info.json` per reported
+evaluation with per-task success rates. The 8 checkpoints (5 v8 seeds, 3 v6 + demos seeds) are
+assets of release v1.0, with sha256 hashes in `CHECKPOINTS.md`. Per-episode rollout logs and
+videos are not released.
 
 # References
 
