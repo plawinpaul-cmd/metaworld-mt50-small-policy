@@ -10,4 +10,8 @@ datasets==4.8.5
 huggingface_hub==1.26.0
 safetensors==0.8.0
 av==15.1.0
-pillow==12.3.0
+# The reported runs used pillow 12.3.0, which has known security advisories; 13.0.0 fixes them and
+# gives byte-identical PNG decode, JPEG q95 encode and JPEG decode on MT50 dataset frames (checked
+# 2026-12-03). LeRobot 0.6.1 declares Pillow<13, so pip prints a dependency conflict here; it is
+# harmless and the install completes.
+pillow>=13.0.0
